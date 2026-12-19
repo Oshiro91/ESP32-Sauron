@@ -21,6 +21,8 @@
  *    - IMU/INCLINACAO .. o olho segue a inclinacao do aparelho (com baseline)
  *    - CHACOALHADA ..... clarao + pulso de zoom
  *    - LABAREDAS ....... clarões aleatorios de tempo em tempo
+ *    - AJUSTES ......... o botao BOOT (GPIO0) abre/fecha uma pagina com barras
+ *                        de Volume e Brilho ajustaveis pelo toque ("-" / "+")
  *
  *  Todos os parametros de "feeling" ficam em include/eye_config.h.
  * ---------------------------------------------------------------------------
@@ -41,6 +43,8 @@
 #include "JPEGDEC.h"
 #include "touch.h"
 #include "imu.h"
+#include "audio.h"
+#include "menu.h"
 #include "eye_config.h"
 
 // ======================= HARDWARE ==========================================
@@ -383,6 +387,13 @@ void setup() {
   loadLoop();
   if (!s_loopOk) loadFallbackTexture();
 
+  // Audio em loop pelo codec ES8311 (LittleFS ja iniciado em loadLoop).
+  if (audioBegin()) Serial.println("Audio ES8311: OK");
+  else              Serial.println("Audio ES8311: sem som (seguindo)");
+
+  // Pagina de ajustes (volume/brilho) alternada pelo botao BOOT.
+  menuBegin(gfx);
+
   // Segundo nucleo (core 0): desenha a metade de cima em paralelo com a de
   // baixo, que roda aqui no loop() (core 1).
   s_go   = xSemaphoreCreateBinary();
@@ -406,6 +417,9 @@ void loop() {
   float dt = (now - tFrame) / 1000.0f;
   if (dt > 0.25f) dt = 0.25f;              // trava de seguranca apos pausas
   tFrame = now;
+
+  // --- botao BOOT: abre/fecha a pagina de ajustes ---
+  menuPoll();
 
   // --- ignicao: o olho cresce e acende nos primeiros IGNITE_MS -------------
   {
@@ -455,18 +469,22 @@ void loop() {
   }
 
   // --- TOQUE: clarao + pulso + olhar para o ponto tocado ---
-  int txp, typ;
-  if (touchRead(txp, typ)) {
-    if (!s_touched) {
-      s_touched = true;
-      tTouch = now;
-      if (s_flash < TOUCH_FLASH) s_flash = TOUCH_FLASH;
-      if (s_pulse < TOUCH_DILATE) s_pulse = TOUCH_DILATE;
-      Serial.printf("[touch] %d,%d\n", txp, typ);
+  // Com a pagina de ajustes aberta o toque vai para as barras do menu.
+  int txp = 0, typ = 0;
+  const bool hasTouch = touchRead(txp, typ);
+  if (!menuHandleTouch(hasTouch, txp, typ)) {
+    if (hasTouch) {
+      if (!s_touched) {
+        s_touched = true;
+        tTouch = now;
+        if (s_flash < TOUCH_FLASH) s_flash = TOUCH_FLASH;
+        if (s_pulse < TOUCH_DILATE) s_pulse = TOUCH_DILATE;
+        Serial.printf("[touch] %d,%d\n", txp, typ);
+      }
+      s_touchX = txp; s_touchY = typ;
+    } else {
+      s_touched = false;
     }
-    s_touchX = txp; s_touchY = typ;
-  } else {
-    s_touched = false;
   }
 
   // o olho "olha" para onde foi tocado, desvanecendo depois de TOUCH_LOOK_MS
@@ -512,6 +530,9 @@ void loop() {
 
   renderRows(s_ctx, RENDER_SPLIT_ROW, RH);  // este nucleo: linhas de baixo
   xSemaphoreTake(s_done, portMAX_DELAY);
+
+  // Sobrepoe a pagina de ajustes (se aberta) ao quadro recem-desenhado.
+  if (menuVisible()) menuDraw(target);
 
   // O quadro recem-decodificado sera desenhado no proximo giro.
   uint16_t *swap = s_srcDraw; s_srcDraw = s_srcDec; s_srcDec = swap;

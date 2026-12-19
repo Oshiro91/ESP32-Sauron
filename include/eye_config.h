@@ -24,6 +24,20 @@
 // --- Textura estatica de reserva (se o loop nao puder ser lido) -------------
 #define EYE_TEX_PATH       "/eye.bin"   // gerado por tools/png_to_eye.py
 
+// --- Audio em loop (codec ES8311 + I2S) ------------------------------------
+// Um blob PCM mono 16-bit (mesmo esquema do loop visual) tocado continuamente
+// pelo codec da placa.  Gere com:
+//   python tools/audio_to_loop.py "audio.m4a" -o data/audio.bin
+#define AUDIO_PATH         "/audio.bin" // blob PCM (data/audio.bin)
+#define AUDIO_VOLUME       90           // volume inicial do codec (0..100)
+
+// --- Pagina de ajustes (botao BOOT + controles de toque) -------------------
+// Um toque no botao BOOT (GPIO0) abre/fecha uma pagina sobreposta com barras
+// de Volume e Brilho; sobre a pagina, os botoes "-" / "+" ajustam os valores.
+#define SETTINGS_BTN_PIN   0            // botao BOOT da placa (ativo em nivel baixo)
+#define VOLUME_STEP        10           // passo do volume por toque (+/-)
+#define BRIGHT_STEP        25           // passo do brilho por toque (+/-)
+
 // --- Pupila (geometria medida do eye.bin) ----------------------------------
 #define PUPIL_CX           240.0f       // centro da fenda (px, na textura)
 #define PUPIL_CY           233.0f
